@@ -1,0 +1,17 @@
+# node
+node_modules/
+dist/
+
+# python
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+
+# secrets
+.env
+
+*.log
+
+# uploaded documents (rebuildable: re-upload; never source of truth)
+data/

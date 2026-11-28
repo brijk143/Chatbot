@@ -1,0 +1,64 @@
+# ============================================================
+#  Render blueprint
+#
+#  One web service serving BOTH the API and the React app, so
+#  there is a single URL and no CORS to configure.
+#
+#  Create it with: Render dashboard -> New -> Blueprint, and
+#  point it at this repository.
+#
+#  Secrets are deliberately NOT in this file. GROQ_API_KEY and
+#  COHERE_API_KEY are marked sync:false, which makes Render ask
+#  for them in the dashboard instead - so they never enter git.
+# ============================================================
+services:
+  - type: web
+    name: context-aware-chatbot
+    runtime: python
+    plan: free
+    region: oregon
+
+    # Build the frontend first, then install the backend. The React build
+    # lands in client/dist, which app/main.py then serves.
+    buildCommand: |
+      npm --prefix client ci
+      npm --prefix client run build
+      pip install -r server/requirements.txt
+
+    startCommand: cd server && python run.py
+
+    healthCheckPath: /api/health
+
+    envVars:
+      - key: PYTHON_VERSION
+        value: "3.13.14"
+
+      # Asked for in the dashboard, never stored in the repo.
+      - key: GROQ_API_KEY
+        sync: false
+      - key: COHERE_API_KEY
+        sync: false
+
+      # Wired automatically from the database defined below.
+      - key: DATABASE_URL
+        fromDatabase:
+          name: chatbot-db
+          property: connectionString
+
+      # A free web service has NO persistent disk, so /tmp is the only
+      # writable place. That is fine: the chunk text and every embedding
+      # live in Postgres, and reindexing never re-reads the original file.
+      # The upload is only needed for the few seconds it takes to ingest.
+      - key: UPLOAD_DIR
+        value: /tmp/uploads
+
+      # Where the built frontend ended up, relative to the repo root.
+      - key: CLIENT_DIST
+        value: client/dist
+
+databases:
+  - name: chatbot-db
+    plan: free
+    databaseName: chatbot
+    # NOTE: a FREE Render Postgres is deleted 30 days after creation
+    # (14-day grace period to upgrade). See the README before relying on it.
